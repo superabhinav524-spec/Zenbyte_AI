@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #3f3f46 transparent;
+  }
+
+  html:not(.dark) * {
+    scrollbar-color: #d4d4d8 transparent;
+  }
+}
+
+.flow-active-line {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+  border-left: 2px solid #6366f1 !important;
+}
+
+.flow-active-glyph {
+  background-color: #6366f1;
+  width: 4px !important;
+  margin-left: 4px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .animate-fade-in {
+    animation: fadeIn 140ms ease-out;
+  }
+}
