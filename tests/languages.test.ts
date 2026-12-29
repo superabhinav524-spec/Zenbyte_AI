@@ -20,12 +20,12 @@ describe('language detection and filename validation', () => {
     }
   });
 
-  it('distinguishes executable sandbox languages from edit-only files', () => {
+  it('distinguishes sandbox, remote, preview, validate, and edit-only files', () => {
     assert.equal(detectLanguageByFilename('script.js').executionSupport, 'sandbox');
     assert.equal(detectLanguageByFilename('index.html').executionSupport, 'preview');
     assert.equal(detectLanguageByFilename('data.json').executionSupport, 'validate');
-    assert.equal(detectLanguageByFilename('main.py').executionSupport, 'edit-only');
-    assert.equal(detectLanguageByFilename('Main.java').executionSupport, 'sandbox');
+    assert.equal(detectLanguageByFilename('main.py').executionSupport, 'remote');
+    assert.equal(detectLanguageByFilename('Main.java').executionSupport, 'remote');
     assert.equal(detectLanguageByFilename('query.sql').executionSupport, 'edit-only');
   });
 

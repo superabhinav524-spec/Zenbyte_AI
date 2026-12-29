@@ -1,24 +1,29 @@
 # ZENBYTE AI — Intelligent Visual Compiler & Coding Workspace
 
-A minimal, modern coding workspace built with React, TypeScript, Tailwind CSS, Vite, and Monaco Editor.
+A minimal, multi-language online IDE, visual execution tracer, and context-aware AI coding workspace built with React, TypeScript, Tailwind CSS, Vite, Monaco Editor, and Netlify Functions.
 
-## Milestone 1 Features
+## Architecture & Tech Stack
 
-- **Minimal Interface**: Maximum editor space with **no permanent left-side settings panel**, neutral zinc surfaces, one subtle indigo accent, and light/dark themes.
-- **Four Primary Navigation Actions**: `File`, `Run`, `Visualize`, and `AI Assistant`.
-- **Intelligent New File Modal**: Automatic language detection across 18 extensions (`.py`, `.java`, `.c`, `.cpp`, `.js`, `.ts`, `.jsx`, `.tsx`, `.html`, `.css`, `.sql`, `.json`, `.txt`, `.md`, `.csv`, `.yaml`, `.yml`, `.ipynb`), optional starter templates, duplicate-filename protection, Java public class naming rules, and a `?` **File Extension Guide**.
-- **Safe File Insertion & Drag-and-Drop**: Multi-file upload, live preview, type/size validation (2 MB cap, binary rejection), and duplicate conflict resolution (`Rename`, `Replace`, `Skip`).
-- **Monaco Code Editor**: Multi-tab bar, unsaved-change indicators, restore closed tabs (`Ctrl+Shift+T`), font-size controls, cursor tracking, keyboard shortcuts (`Ctrl+N`, `Ctrl+S`, `Ctrl+K`, `F5`), fullscreen mode, and resizable output panel.
-- **Honest Execution & Preview**:
-  - **JavaScript (`.js`)**: Isolated browser Web Worker with a 3-second timeout (no DOM or filesystem access).
-  - **HTML (`.html`)**: Sandboxed `iframe` (`allow-scripts` only).
-  - **JSON (`.json`) & `.ipynb`**: Local syntax validation.
-  - **CSV (`.csv`) & Markdown (`.md`)**: Read-only preview.
-  - **Python, Java, C, C++, SQL, TypeScript, React, YAML**: Edit & syntax highlighting only in Milestone 1 (isolated server-side execution is planned for a later milestone).
-- **ZENBYTE Flow (Visualize)**: Modular step-by-step tracer for basic JavaScript statements (variables, arrays with `push`/`pop`, `for`/`while`/`if`, and `console.log`), with Play/Pause/Step/Reset/Timeline/Speed controls and active line highlighting.
-- **AI Assistant Context Panel**: Captures active file, language, selection, latest error, and explanation mode (`Beginner`, `Intermediate`, `Advanced`, `Simple English`, `Hinglish`). Live LLM backend integration is scheduled for a future milestone so API keys never reach the browser.
-- **Command Palette (`Ctrl+K`)**: Keyboard-accessible commands and quick file switching.
-- **Local Auto-Save**: Persists files, open tabs, recent files, closed tabs, theme, and font size in `localStorage`.
+- **Frontend:** React 18, TypeScript (strict), Tailwind CSS, `lucide-react`, local Monaco Editor (`public/monaco/vs`)
+- **Serverless Backend (Netlify Functions):**
+  - `/.netlify/functions/execute` ([execute.ts](netlify/functions/execute.ts)): Validates and forwards multi-file execution payloads + `stdin` to an isolated Piston sandbox (`PISTON_API_URL`, defaults to Piston v2).
+  - `/.netlify/functions/ai` ([ai.ts](netlify/functions/ai.ts)): Server-side AI proxy using `GEMINI_API_KEY` or `OPENAI_API_KEY` so secrets never reach the browser.
+- **Browser Sandboxes:**
+  - Web Worker (3s timeout) for standalone JavaScript.
+  - Multi-file Web Bundler ([webBundler.ts](src/utils/webBundler.ts)) inlining local CSS (including multiple stylesheets like `layout.css` + `theme.css`) and JS into a `sandbox="allow-scripts"` `iframe`.
+
+## Implemented Features
+
+- **Real Multi-File Execution & `stdin`:** Java (including multi-file OOP like `Main.java` + `Student.java`), Python, C, C++, JavaScript, and multi-file HTML/CSS/JS web projects.
+- **Diagnostics & Monaco Error Markers:** Parses compiler/runtime errors (`file:line:column`), highlights lines in Monaco, and provides a **Problems** panel with `Go to line`, `Explain with AI`, and **AI Error Replay**.
+- **General-Purpose AI & Voice Assistant:** Context-aware chat (`English`, `Simple English`, `Intermediate`, `Advanced`, `Hinglish`), visible context indicator with multi-file selection, static Big-O complexity analyzer, multi-file code proposals, `Apply / Replace / Undo / Run`, and English/Hindi speech input + output.
+- **ZENBYTE Flow Visualizer:** Step-by-step trace events (`start`, `var_create`, `var_update`, `loop`, `condition`, `output`, `complete`) for JavaScript, TypeScript, Python, Java, C, and C++ — including basic `print("Hello")` programs.
+- **Workspace & ZIP Management:** Clean startup template launcher (`Java`, `Java OOP`, `Python`, `C`, `C++`, `JavaScript`, `Web Project`), multi-tabs, drag-and-drop file import, conflict resolution, and zero-dependency `.zip` import/export.
+
+## Environment Variables (Netlify / Server)
+
+- `GEMINI_API_KEY` *(recommended)* or `OPENAI_API_KEY` — enables full server-side AI responses without exposing keys to the browser.
+- `PISTON_API_URL` *(optional)* — custom Piston execution endpoint (defaults to `https://emkc.org/api/v2/piston/execute`).
 
 ## Scripts
 
@@ -29,7 +34,3 @@ npm run typecheck
 npm test
 npm run build
 ```
-
-## Security Note
-
-Arbitrary user code is never sent to or executed on a backend server. In-browser JavaScript runs inside a disposable Web Worker with timeout termination, and HTML previews run inside an iframe with `sandbox="allow-scripts"`.

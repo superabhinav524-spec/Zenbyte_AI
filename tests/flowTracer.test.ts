@@ -52,6 +52,17 @@ for i in range(4):
     assert.deepEqual(last.outputSoFar, ['0', '1', '2', '3']);
   });
 
+  it('traces simple Python print("Hello") with start, output, and completion events', () => {
+    const result = traceWorkspaceCode('python', 'print("Hello")', 'main.py');
+    assert.equal(result.supported, true);
+    assert.ok(result.steps.length >= 3);
+    assert.equal(result.steps[0].eventType, 'start');
+    const outputStep = result.steps.find((s) => s.eventType === 'output');
+    assert.ok(outputStep);
+    assert.deepEqual(outputStep!.outputSoFar, ['Hello']);
+    assert.equal(result.steps[result.steps.length - 1].eventType, 'complete');
+  });
+
   it('reports non-imperative languages honestly', () => {
     const result = traceWorkspaceCode('html', '<h1>Hello</h1>');
     assert.equal(result.supported, false);

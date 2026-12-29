@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { runLocalAIAssistant } from '../src/utils/aiEngine.ts';
+import { analyzeComplexityStatic, runStaticFallback } from '../src/utils/aiEngine.ts';
 import type { WorkspaceFile } from '../src/types/workspace.ts';
 
 const sampleFile: WorkspaceFile = {
@@ -16,68 +16,29 @@ const sampleFile: WorkspaceFile = {
   origin: 'starter',
 };
 
-const javaFile: WorkspaceFile = {
-  ...sampleFile,
-  id: 'f2',
-  name: 'Main.java',
-  path: 'Main.java',
-  languageId: 'java',
-  monacoLanguage: 'java',
-  extension: '.java',
-};
+describe('ZENBYTE AI complexity & fallback analyzer', () => {
+  it('estimates O(n) for single loop and O(n^2) for nested loops', () => {
+    const single = analyzeComplexityStatic(sampleFile.content, 'javascript');
+    assert.equal(single.worstCase, 'O(n)');
+    assert.match(single.spaceComplexity, /O\(1\)/);
 
-describe('ZENBYTE AI local & voice assistant', () => {
-  it('generates Java code and explanation for add two numbers', () => {
-    const res = runLocalAIAssistant({
-      prompt: 'how to write Java program to add two numbers',
-      mode: 'Beginner',
-      voiceLang: 'en-IN',
-      activeFile: javaFile,
-      selectedCode: '',
-      latestResult: null,
-    });
-    assert.equal(res.source, 'local');
-    assert.match(res.text, /public class Main/);
-    assert.match(res.text, /int sum = a \+ b/);
-    assert.ok(res.suggestedCode);
+    const nested = analyzeComplexityStatic(
+      'for (int i = 0; i < n; i++) {\n  for (int j = 0; j < n; j++) {\n    sum += i;\n  }\n}',
+      'java'
+    );
+    assert.equal(nested.worstCase, 'O(n^2)');
   });
 
-  it('estimates complexity accurately for loop code', () => {
-    const res = runLocalAIAssistant({
-      prompt: 'What is the time complexity?',
+  it('answers complexity questions using active editor code without hardcoded limits', () => {
+    const res = runStaticFallback({
+      prompt: 'What is the time complexity of my code?',
       mode: 'Beginner',
       voiceLang: 'en-IN',
       activeFile: sampleFile,
       selectedCode: '',
       latestResult: null,
     });
-    assert.equal(res.source, 'local');
+    assert.equal(res.source, 'static-analyzer');
     assert.match(res.text, /O\(n\)/);
-  });
-
-  it('responds in Hinglish when Hindi/Hinglish mode is active', () => {
-    const res = runLocalAIAssistant({
-      prompt: 'Ye code samjhao',
-      mode: 'Hinglish',
-      voiceLang: 'hi-IN',
-      activeFile: sampleFile,
-      selectedCode: '',
-      latestResult: null,
-    });
-    assert.match(res.text, /loop|Explanation|Hinglish/i);
-    assert.ok(res.speechText.length > 0);
-  });
-
-  it('proposes commented code with Apply/Reject support instead of overwriting silently', () => {
-    const res = runLocalAIAssistant({
-      prompt: 'Add comments to this code',
-      mode: 'Beginner',
-      voiceLang: 'en-IN',
-      activeFile: sampleFile,
-      selectedCode: '',
-      latestResult: null,
-    });
-    assert.ok(res.suggestedCode);
-    assert.match(res.suggestedCode!, /Annotated by ZENBYTE AI/);
   });
 });

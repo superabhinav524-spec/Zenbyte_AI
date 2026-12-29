@@ -44,6 +44,9 @@ interface HeaderProps {
   onSaveAll: () => void;
   onDownloadActive: () => void;
   onExportWorkspace: () => void;
+  onExportZip: () => void;
+  onImportZip: () => void;
+  onShowTemplates: () => void;
   onRestoreClosedTab: (fileId?: string) => void;
   onToggleTheme: () => void;
   onToggleFullscreen: () => void;
@@ -71,6 +74,9 @@ export const Header: React.FC<HeaderProps> = ({
   onSaveAll,
   onDownloadActive,
   onExportWorkspace,
+  onExportZip,
+  onImportZip,
+  onShowTemplates,
   onRestoreClosedTab,
   onToggleTheme,
   onToggleFullscreen,
@@ -363,6 +369,43 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="flex items-center gap-2">
                   <Download className="w-3.5 h-3.5 text-zinc-400" />
                   Download Active File
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => closeAnd(onShowTemplates)}
+                className={menuItemClass}
+              >
+                <span className="flex items-center gap-2">
+                  <FolderOpen className="w-3.5 h-3.5 text-zinc-400" />
+                  Starter Templates...
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => closeAnd(onImportZip)}
+                className={menuItemClass}
+              >
+                <span className="flex items-center gap-2">
+                  <Upload className="w-3.5 h-3.5 text-zinc-400" />
+                  Import Project (.zip)...
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                disabled={files.length === 0}
+                onClick={() => closeAnd(onExportZip)}
+                className={menuItemClass}
+              >
+                <span className="flex items-center gap-2">
+                  <Package className="w-3.5 h-3.5 text-zinc-400" />
+                  Export Project (.zip)
                 </span>
               </button>
 

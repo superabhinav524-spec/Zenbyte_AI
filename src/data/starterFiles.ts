@@ -1,12 +1,13 @@
-import { WorkspaceFile } from '../types/workspace';
-import { detectLanguageByFilename } from '../utils/languages';
+import type { WorkspaceFile } from '../types/workspace.ts';
+import { detectLanguageByFilename } from '../utils/languages.ts';
 
-const makeFile = (id: string, name: string, content: string): WorkspaceFile => {
+const makeFile = (id: string, path: string, content: string): WorkspaceFile => {
+  const name = path.split('/').pop() || path;
   const lang = detectLanguageByFilename(name);
   return {
     id,
     name,
-    path: name,
+    path,
     content,
     savedContent: content,
     languageId: lang.id,
@@ -17,125 +18,287 @@ const makeFile = (id: string, name: string, content: string): WorkspaceFile => {
   };
 };
 
-export const STARTER_FILES: WorkspaceFile[] = [
-  makeFile(
-    'starter-js-flow',
-    'welcome.js',
-    `// Welcome to ZENBYTE AI — Intelligent Visual Compiler & Coding Workspace
-// Try pressing Run (F5) to execute safely in a browser Web Worker,
-// or open Visualize to step through variables and loop iterations.
+export interface ProjectTemplate {
+  id: string;
+  label: string;
+  badge: string;
+  description: string;
+  files: () => WorkspaceFile[];
+}
 
-const numbers = [3, 6, 9, 12, 15];
+export const PROJECT_TEMPLATES: ProjectTemplate[] = [
+  {
+    id: 'java-basic',
+    label: 'Java',
+    badge: 'Main.java',
+    description: 'Single-file Java project with real javac + JVM execution.',
+    files: () => [
+      makeFile(
+        `tpl-java-${Date.now()}`,
+        'Main.java',
+        `public class Main {
+    public static void main(String[] args) {
+        int sum = 0;
+        for (int i = 1; i <= 5; i++) {
+            sum += i;
+            System.out.println("i = " + i + ", sum = " + sum);
+        }
+        System.out.println("Total: " + sum);
+    }
+}
+`
+      ),
+    ],
+  },
+  {
+    id: 'java-oop',
+    label: 'Java OOP (Multi-File)',
+    badge: 'Main.java + Student.java',
+    description: 'Two-file Java project demonstrating cross-file classes and objects.',
+    files: () => {
+      const ts = Date.now();
+      return [
+        makeFile(
+          `tpl-java-main-${ts}`,
+          'Main.java',
+          `public class Main {
+    public static void main(String[] args) {
+        Student s = new Student("Alex", 20);
+        s.display();
+    }
+}
+`
+        ),
+        makeFile(
+          `tpl-java-student-${ts}`,
+          'Student.java',
+          `public class Student {
+    String name;
+    int age;
+
+    Student(String name, int age) {
+        this.name = name;
+        this.age = age;
+    }
+
+    void display() {
+        System.out.println(name);
+        System.out.println(age);
+    }
+}
+`
+        ),
+      ];
+    },
+  },
+  {
+    id: 'python-basic',
+    label: 'Python',
+    badge: 'main.py',
+    description: 'Python 3 workspace with real interpreter execution and stdin.',
+    files: () => [
+      makeFile(
+        `tpl-py-${Date.now()}`,
+        'main.py',
+        `def greet(name):
+    print(f"Hello, {name}!")
+
+greet("ZENBYTE AI")
+for i in range(1, 4):
+    print("Step:", i)
+`
+      ),
+    ],
+  },
+  {
+    id: 'c-basic',
+    label: 'C',
+    badge: 'main.c',
+    description: 'Standard C workspace compiled with GCC.',
+    files: () => [
+      makeFile(
+        `tpl-c-${Date.now()}`,
+        'main.c',
+        `#include <stdio.h>
+
+int main(void) {
+    int sum = 0;
+    for (int i = 1; i <= 5; i++) {
+        sum += i;
+        printf("i = %d, sum = %d\\n", i, sum);
+    }
+    return 0;
+}
+`
+      ),
+    ],
+  },
+  {
+    id: 'cpp-basic',
+    label: 'C++',
+    badge: 'main.cpp',
+    description: 'Modern C++ workspace with STL support.',
+    files: () => [
+      makeFile(
+        `tpl-cpp-${Date.now()}`,
+        'main.cpp',
+        `#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> nums = {2, 4, 6, 8};
+    int sum = 0;
+    for (int n : nums) sum += n;
+    std::cout << "Sum: " << sum << std::endl;
+    return 0;
+}
+`
+      ),
+    ],
+  },
+  {
+    id: 'js-basic',
+    label: 'JavaScript',
+    badge: 'main.js',
+    description: 'Isolated browser Web Worker JavaScript runner.',
+    files: () => [
+      makeFile(
+        `tpl-js-${Date.now()}`,
+        'main.js',
+        `const numbers = [3, 6, 9, 12];
 let total = 0;
 
 for (let i = 0; i < numbers.length; i++) {
   total += numbers[i];
-  console.log("index:", i, "value:", numbers[i], "total:", total);
-}
-
-console.log("Final Total:", total);
-`
-  ),
-  makeFile(
-    'starter-py-demo',
-    'main.py',
-    `# ZENBYTE AI — Python Example
-# Note: Python editing & syntax highlighting are ready.
-# Isolated server-side execution will be enabled in a later milestone.
-
-def binary_search(nums, target):
-    left, right = 0, len(nums) - 1
-    while left <= right:
-        mid = (left + right) // 2
-        if nums[mid] == target:
-            return mid
-        if nums[mid] < target:
-            left = mid + 1
-        else:
-            right = mid - 1
-    return -1
-
-if __name__ == "__main__":
-    data = [2, 5, 8, 12, 16, 23, 38, 56]
-    print("Index of 23:", binary_search(data, 23))
-`
-  ),
-  makeFile(
-    'starter-java-demo',
-    'Main.java',
-    `// ZENBYTE AI — Java Example
-// Rule: A public class must match the exact filename (Main.java).
-public class Main {
-    public static void main(String[] args) {
-        int[] values = {4, 8, 15, 16, 23, 42};
-        int sum = 0;
-        for (int v : values) {
-            sum += v;
-        }
-        System.out.println("Sum: " + sum);
-    }
+  console.log("index:", i, "total:", total);
 }
 `
-  ),
-  makeFile(
-    'starter-html-demo',
-    'index.html',
-    `<!doctype html>
+      ),
+    ],
+  },
+  {
+    id: 'web-multi',
+    label: 'Web Project',
+    badge: 'HTML + 2 CSS + JS',
+    description: 'Multi-file frontend project linking layout.css, theme.css, and script.js.',
+    files: () => {
+      const ts = Date.now();
+      return [
+        makeFile(
+          `tpl-web-html-${ts}`,
+          'index.html',
+          `<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>ZENBYTE AI Web Preview</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      font-family: Inter, system-ui, sans-serif;
-      background: #09090b;
-      color: #f4f4f5;
-    }
-    .panel {
-      width: 340px;
-      padding: 24px;
-      border-radius: 12px;
-      border: 1px solid #27272a;
-      background: #18181b;
-    }
-    h1 { font-size: 18px; margin: 0 0 8px; }
-    p { font-size: 13px; color: #a1a1aa; margin: 0 0 16px; }
-    button {
-      width: 100%;
-      padding: 10px 14px;
-      border: 0;
-      border-radius: 8px;
-      background: #6366f1;
-      color: #ffffff;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { background: #4f46e5; }
-  </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZENBYTE Web Project</title>
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="theme.css">
 </head>
 <body>
-  <main class="panel">
-    <h1>Sandboxed Live Preview</h1>
-    <p id="msg">Click below to test DOM interaction inside the isolated iframe.</p>
-    <button id="action">Increment Counter (0)</button>
+  <header class="navbar">
+    <h1>My Website</h1>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h2>Welcome</h2>
+      <p>This page uses <strong>layout.css</strong> for spacing and <strong>theme.css</strong> for colors.</p>
+      <button id="actionBtn" class="btn">Click Me</button>
+    </div>
   </main>
-  <script>
-    let count = 0;
-    const btn = document.getElementById("action");
-    const msg = document.getElementById("msg");
-    btn.addEventListener("click", () => {
-      count += 1;
-      btn.textContent = "Increment Counter (" + count + ")";
-      msg.textContent = "Preview is interactive. Count is now " + count + ".";
-    });
-  </script>
+
+  <script src="script.js"></script>
 </body>
 </html>
 `
-  ),
+        ),
+        makeFile(
+          `tpl-web-layout-${ts}`,
+          'layout.css',
+          `* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  line-height: 1.6;
+}
+
+.navbar {
+  padding: 20px;
+  text-align: center;
+}
+
+.container {
+  max-width: 600px;
+  margin: 40px auto;
+  padding: 0 20px;
+}
+
+.card {
+  padding: 24px;
+  border-radius: 8px;
+}
+
+.btn {
+  margin-top: 16px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+`
+        ),
+        makeFile(
+          `tpl-web-theme-${ts}`,
+          'theme.css',
+          `body {
+  background-color: #f4f6f8;
+  color: #333333;
+}
+
+.navbar {
+  background-color: #1e293b;
+  color: #ffffff;
+}
+
+.card {
+  background-color: #ffffff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+.btn {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+.btn:hover {
+  background-color: #1d4ed8;
+}
+`
+        ),
+        makeFile(
+          `tpl-web-js-${ts}`,
+          'script.js',
+          `const btn = document.getElementById("actionBtn");
+let count = 0;
+
+if (btn) {
+  btn.addEventListener("click", () => {
+    count += 1;
+    btn.textContent = "Clicked " + count + " time(s)";
+    console.log("Button clicked:", count);
+  });
+}
+`
+        ),
+      ];
+    },
+  },
 ];
+
+export const STARTER_FILES: WorkspaceFile[] = PROJECT_TEMPLATES[0].files();

@@ -17,6 +17,7 @@ interface VisualizeDrawerProps {
   isOpen: boolean;
   activeFile: WorkspaceFile | null;
   onHighlightLine: (line: number | null) => void;
+  onStepChange?: (step: FlowTraceResult['steps'][number] | null) => void;
   onClose: () => void;
 }
 
@@ -24,6 +25,7 @@ export const VisualizeDrawer: React.FC<VisualizeDrawerProps> = ({
   isOpen,
   activeFile,
   onHighlightLine,
+  onStepChange,
   onClose,
 }) => {
   const [trace, setTrace] = useState<FlowTraceResult | null>(null);
@@ -39,10 +41,11 @@ export const VisualizeDrawer: React.FC<VisualizeDrawerProps> = ({
       onHighlightLine(null);
       return;
     }
-    const result = traceWorkspaceCode(activeFile.languageId, activeFile.content);
+    const result = traceWorkspaceCode(activeFile.languageId, activeFile.content, activeFile.name);
     setTrace(result);
     setStepIndex(0);
     setPlaying(false);
+    onStepChange?.(result.supported ? result.steps[0] ?? null : null);
   };
 
   useEffect(() => {
@@ -59,10 +62,11 @@ export const VisualizeDrawer: React.FC<VisualizeDrawerProps> = ({
   useEffect(() => {
     if (isOpen && currentStep) {
       onHighlightLine(currentStep.line);
+      onStepChange?.(currentStep);
     } else if (!isOpen) {
       onHighlightLine(null);
     }
-  }, [isOpen, currentStep?.line]);
+  }, [isOpen, currentStep?.line, currentStep?.index]);
 
   useEffect(() => {
     if (!playing || !trace?.supported) return;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Copy,
   Trash2,
@@ -10,19 +10,31 @@ import {
   History,
   Eye,
   Info,
+  AlertTriangle,
+  Sparkles,
+  Play,
+  Square,
+  Keyboard,
 } from 'lucide-react';
-import { ExecutionRecord } from '../types/workspace';
+import { DiagnosticItem, ExecutionRecord } from '../types/workspace';
 import { downloadTextFile } from '../utils/fileImport';
 
 interface OutputPanelProps {
   isOpen: boolean;
   height: number;
+  isRunning: boolean;
+  stdin: string;
+  onStdinChange: (val: string) => void;
   activeResult: ExecutionRecord | null;
   history: ExecutionRecord[];
   onClose: () => void;
   onClear: () => void;
   onRetry: () => void;
+  onStop: () => void;
   onSelectHistory: (record: ExecutionRecord) => void;
+  onNavigateDiagnostic: (diag: DiagnosticItem) => void;
+  onExplainDiagnostic: (diag?: DiagnosticItem) => void;
+  onErrorReplay: () => void;
   onResizeStart: (e: React.MouseEvent) => void;
 }
 
@@ -67,19 +79,50 @@ const renderCsvTable = (raw: string) => {
 export const OutputPanel: React.FC<OutputPanelProps> = ({
   isOpen,
   height,
+  isRunning,
+  stdin,
+  onStdinChange,
   activeResult,
   history,
   onClose,
   onClear,
   onRetry,
+  onStop,
   onSelectHistory,
+  onNavigateDiagnostic,
+  onExplainDiagnostic,
+  onErrorReplay,
   onResizeStart,
 }) => {
-  const [tab, setTab] = useState<'output' | 'preview' | 'history'>('output');
+  const [tab, setTab] = useState<'output' | 'input' | 'problems' | 'preview' | 'history'>('output');
   const [copied, setCopied] = useState(false);
+  const [previewLogs, setPreviewLogs] = useState<string[]>([]);
+
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent<{ source?: string; level?: string; text?: string }>) => {
+      if (ev.data?.source === 'zenbyte-preview' && ev.data.text) {
+        const prefix = ev.data.level === 'error' ? '[preview error] ' : '';
+        setPreviewLogs((prev) => [...prev.slice(-40), `${prefix}${ev.data.text}`]);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  useEffect(() => {
+    if (activeResult?.previewKind === 'html') {
+      setPreviewLogs([]);
+      setTab('preview');
+    } else if (activeResult?.status === 'error' && (activeResult.diagnostics?.length ?? 0) > 0) {
+      setTab('output');
+    }
+  }, [activeResult?.id]);
 
   if (!isOpen) return null;
 
+  const diagnostics = activeResult?.diagnostics ?? [];
+  const errorCount = diagnostics.filter((d) => d.severity === 'error').length;
+  const warningCount = diagnostics.filter((d) => d.severity === 'warning').length;
   const hasPreview = Boolean(activeResult?.previewHtml);
   const effectiveTab = tab === 'preview' && !hasPreview ? 'output' : tab;
 
@@ -94,7 +137,7 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {
-      // clipboard blocked
+      // ignore
     }
   };
 
@@ -122,10 +165,9 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
   return (
     <section
       style={{ height }}
-      aria-label="Output and execution panel"
+      aria-label="Output, standard input, and diagnostics panel"
       className="shrink-0 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-col relative"
     >
-      {/* Drag resize handle */}
       <div
         onMouseDown={onResizeStart}
         role="separator"
@@ -134,8 +176,8 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
         className="h-1.5 -mt-0.5 cursor-ns-resize hover:bg-accent-500/40 transition shrink-0"
       />
 
-      {/* Panel toolbar */}
-      <div className="h-9 px-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0 select-none">
+      {/* Toolbar */}
+      <div className="h-9 px-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0 select-none overflow-x-auto">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -148,6 +190,32 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
           >
             <Terminal className="w-3.5 h-3.5" />
             Output
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('input')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition ${
+              effectiveTab === 'input'
+                ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
+                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+            }`}
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+            Input (stdin)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('problems')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition ${
+              effectiveTab === 'problems'
+                ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
+                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+            }`}
+          >
+            <AlertTriangle className={`w-3.5 h-3.5 ${errorCount > 0 ? 'text-rose-500' : warningCount > 0 ? 'text-amber-500' : ''}`} />
+            Problems ({errorCount + warningCount})
           </button>
 
           {hasPreview && (
@@ -179,7 +247,7 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
           </button>
 
           {activeResult && (
-            <div className="hidden md:flex items-center gap-2 ml-2 pl-2 border-l border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500">
+            <div className="hidden lg:flex items-center gap-2 ml-2 pl-2 border-l border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500">
               {statusBadge()}
               <span className="font-mono">{activeResult.durationMs}ms</span>
               {activeResult.exitCode !== null && (
@@ -189,16 +257,28 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onRetry}
-            title="Run again"
-            aria-label="Run again"
-            className="p-1.5 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-          </button>
+        <div className="flex items-center gap-1 shrink-0">
+          {isRunning ? (
+            <button
+              type="button"
+              onClick={onStop}
+              title="Stop execution"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-medium"
+            >
+              <Square className="w-3 h-3 fill-current" />
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRetry}
+              title="Run again"
+              aria-label="Run again"
+              className="p-1.5 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopy}
@@ -240,9 +320,83 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
         </div>
       </div>
 
-      {/* Content area */}
+      {/* Content */}
       <div className="flex-1 min-h-0 overflow-auto p-3">
-        {effectiveTab === 'history' ? (
+        {effectiveTab === 'input' ? (
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex items-center justify-between">
+              <label htmlFor="stdin-box" className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Standard Input (passed to <code className="font-mono">Scanner</code>, <code className="font-mono">input()</code>, <code className="font-mono">scanf</code>, <code className="font-mono">cin</code>)
+              </label>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-accent-600 hover:bg-accent-500 text-white text-[11px] font-medium"
+              >
+                <Play className="w-3 h-3 fill-current" /> Run with Input
+              </button>
+            </div>
+            <textarea
+              id="stdin-box"
+              rows={4}
+              value={stdin}
+              onChange={(e) => onStdinChange(e.target.value)}
+              placeholder="Example: 1 2 3 4 5 6"
+              className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-2.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-accent-500"
+            />
+          </div>
+        ) : effectiveTab === 'problems' ? (
+          diagnostics.length === 0 ? (
+            <p className="text-xs text-zinc-500">No errors or warnings in the latest run.</p>
+          ) : (
+            <div className="space-y-2">
+              {diagnostics.map((d) => (
+                <div
+                  key={d.id}
+                  className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                          d.severity === 'error'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {d.severity}
+                      </span>
+                      <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
+                        {d.fileName}:{d.line}:{d.column}
+                      </span>
+                      <span className="text-[10px] text-zinc-500">{d.category}</span>
+                    </div>
+                    <p className="text-xs text-zinc-700 dark:text-zinc-300 font-mono break-words">
+                      {d.message}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onNavigateDiagnostic(d)}
+                      className="px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    >
+                      Go to line
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onExplainDiagnostic(d)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-accent-600 hover:bg-accent-500 text-white text-[11px]"
+                    >
+                      <Sparkles className="w-3 h-3" /> Explain with AI
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : effectiveTab === 'history' ? (
           history.length === 0 ? (
             <p className="text-xs text-zinc-500">No executions yet.</p>
           ) : (
@@ -269,12 +423,19 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
           )
         ) : effectiveTab === 'preview' && activeResult?.previewHtml ? (
           activeResult.previewKind === 'html' ? (
-            <iframe
-              title="Sandboxed HTML preview"
-              sandbox="allow-scripts"
-              srcDoc={activeResult.previewHtml}
-              className="w-full h-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-white"
-            />
+            <div className="h-full flex flex-col gap-2">
+              <iframe
+                title="Sandboxed HTML preview"
+                sandbox="allow-scripts"
+                srcDoc={activeResult.previewHtml}
+                className="w-full flex-1 min-h-[110px] rounded-md border border-zinc-200 dark:border-zinc-800 bg-white"
+              />
+              {previewLogs.length > 0 && (
+                <pre className="max-h-20 overflow-auto rounded border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-2 text-[11px] font-mono text-zinc-700 dark:text-zinc-300">
+                  {previewLogs.join('\n')}
+                </pre>
+              )}
+            </div>
           ) : activeResult.previewKind === 'csv' ? (
             renderCsvTable(activeResult.previewHtml)
           ) : (
@@ -284,14 +445,34 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
           )
         ) : !activeResult ? (
           <p className="text-xs text-zinc-500">
-            Press <strong className="text-zinc-700 dark:text-zinc-300">Run</strong> (or <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800">F5</kbd>) to execute JavaScript in the browser sandbox, validate JSON, or preview HTML/CSV/Markdown files.
+            Press <strong className="text-zinc-700 dark:text-zinc-300">Run</strong> (or <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800">F5</kbd>) to execute Java, Python, C, C++, JavaScript, or preview multi-file HTML/CSS/JS projects.
           </p>
         ) : (
           <div className="space-y-2.5">
             {activeResult.note && (
-              <div className="flex items-start gap-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 px-2.5 py-2 text-[11px] text-zinc-600 dark:text-zinc-400">
-                <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-400" />
-                <span>{activeResult.note}</span>
+              <div className="flex items-start justify-between gap-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 px-2.5 py-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                <span className="flex items-start gap-2">
+                  <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-400" />
+                  <span>{activeResult.note}</span>
+                </span>
+                {activeResult.status === 'error' && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onExplainDiagnostic(diagnostics[0])}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-accent-500/40 text-accent-600 dark:text-accent-300 hover:bg-accent-500/10 text-[10px] font-medium"
+                    >
+                      <Sparkles className="w-3 h-3" /> Explain Error
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onErrorReplay}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-accent-600 hover:bg-accent-500 text-white text-[10px] font-medium"
+                    >
+                      AI Error Replay
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -308,7 +489,7 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
             )}
 
             {activeResult.status === 'success' && !activeResult.stdout && !activeResult.stderr && (
-              <p className="text-xs font-mono text-zinc-500">(Program finished with no console output.)</p>
+              <p className="text-xs font-mono text-zinc-500">(Program finished with no output.)</p>
             )}
           </div>
         )}

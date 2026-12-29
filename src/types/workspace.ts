@@ -1,6 +1,6 @@
 export type ThemeMode = 'dark' | 'light';
 
-export type ExecutionSupport = 'sandbox' | 'preview' | 'validate' | 'edit-only';
+export type ExecutionSupport = 'sandbox' | 'remote' | 'preview' | 'validate' | 'edit-only';
 
 export type RightDrawerMode = 'none' | 'visualize' | 'assistant';
 
@@ -9,6 +9,7 @@ export type ExplanationMode =
   | 'Intermediate'
   | 'Advanced'
   | 'Simple English'
+  | 'Hindi'
   | 'Hinglish';
 
 export interface WorkspaceFile {
@@ -31,6 +32,17 @@ export interface ClosedTabEntry {
   closedAt: number;
 }
 
+export interface DiagnosticItem {
+  id: string;
+  fileName: string;
+  line: number;
+  column: number;
+  severity: 'error' | 'warning';
+  category: string;
+  message: string;
+  raw: string;
+}
+
 export interface ExecutionRecord {
   id: string;
   fileName: string;
@@ -38,12 +50,15 @@ export interface ExecutionRecord {
   status: 'success' | 'error' | 'timeout' | 'unsupported' | 'preview';
   stdout: string;
   stderr: string;
+  compileOutput?: string;
+  diagnostics?: DiagnosticItem[];
   durationMs: number;
   exitCode: number | null;
   previewHtml?: string;
   previewKind?: 'html' | 'markdown' | 'csv';
   timestamp: number;
   note?: string;
+  runtimeSource?: 'local-worker' | 'remote-sandbox' | 'browser-preview' | 'local-validator';
 }
 
 export interface ToastMessage {
@@ -53,15 +68,31 @@ export interface ToastMessage {
   description?: string;
 }
 
+export type FlowEventType =
+  | 'start'
+  | 'line'
+  | 'var_create'
+  | 'var_update'
+  | 'output'
+  | 'condition'
+  | 'loop'
+  | 'call'
+  | 'return'
+  | 'error'
+  | 'complete';
+
 export interface FlowStep {
   index: number;
+  fileName?: string;
   line: number;
+  eventType: FlowEventType;
   statement: string;
   explanation: string;
   variables: Record<string, string>;
   prevVariables: Record<string, string>;
   changedVars: string[];
   outputSoFar: string[];
+  callStack?: string[];
   iteration?: { label: string; value: number };
 }
 
@@ -78,13 +109,17 @@ export interface CursorPosition {
 }
 
 export interface WorkspaceSnapshot {
-  version: 1;
+  version: 2;
   files: WorkspaceFile[];
+  folders: string[];
   openTabIds: string[];
   activeTabId: string | null;
   recentFileIds: string[];
   closedTabs: ClosedTabEntry[];
   theme: ThemeMode;
   fontSize: number;
+  stdin: string;
+  aiLanguage: ExplanationMode;
+  selectedTemplateId?: string;
   savedAt: number;
 }

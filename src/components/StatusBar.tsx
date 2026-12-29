@@ -36,7 +36,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {langSpec && (
           <span
             className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${
-              langSpec.executionSupport === 'sandbox'
+              langSpec.executionSupport === 'sandbox' || langSpec.executionSupport === 'remote'
                 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                 : langSpec.executionSupport === 'preview' || langSpec.executionSupport === 'validate'
                 ? 'bg-accent-500/10 text-accent-700 dark:text-accent-300'
