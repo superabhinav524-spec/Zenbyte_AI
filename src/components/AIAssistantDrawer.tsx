@@ -67,7 +67,13 @@ interface ChatMessage {
   promptUsed?: string;
 }
 
-const LANGUAGES: ExplanationMode[] = ['Beginner', 'Simple English', 'Intermediate', 'Advanced', 'Hindi', 'Hinglish'];
+const LANGUAGES: ExplanationMode[] = ['English', 'Hindi', 'Hinglish'];
+
+const GREETINGS: Record<ExplanationMode, string> = {
+  English: 'Hello! How can I help you with your code today?',
+  Hindi: 'नमस्ते! आज मैं आपकी कोडिंग में कैसे मदद कर सकता हूँ?',
+  Hinglish: 'Hello! Aaj main aapki coding mein kaise help kar sakta hoon?',
+};
 const GEMINI_KEY_STORAGE = 'zenbyte-gemini-key';
 
 interface SpeechRecognitionInstance {
@@ -181,19 +187,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   onRunActive,
   onClose,
 }) => {
-  const [voiceLang, setVoiceLang] = useState<VoiceLanguage>(aiLanguage === 'Hinglish' ? 'hi-IN' : 'en-IN');
+  const [voiceLang, setVoiceLang] = useState<VoiceLanguage>(
+    aiLanguage === 'Hindi' || aiLanguage === 'Hinglish' ? 'hi-IN' : 'en-IN'
+  );
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [input, setInput] = useState('');
   const [selectedContextIds, setSelectedContextIds] = useState<string[]>([]);
   const [showContextPicker, setShowContextPicker] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome-ai',
-      role: 'assistant',
-      source: 'ZENBYTE AI',
-      text: 'Ask any coding question in **English**, **Simple English**, **Hindi**, or **Hinglish** — I automatically inspect your active file, related project files, and compiler errors.',
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isThinking, setIsThinking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -240,12 +241,19 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       : `Using ${contextFiles.map((f) => f.name).join(' + ')}`;
 
   const speakText = (text: string) => {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window) || !text.trim()) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    const targetLang = aiLanguage === 'Hinglish' ? 'hi-IN' : voiceLang;
+    const targetLang = aiLanguage === 'Hindi' || aiLanguage === 'Hinglish' ? 'hi-IN' : 'en-IN';
     utterance.lang = targetLang;
-    utterance.rate = 1.02;
+    utterance.rate = 1.0;
+
+    const voices = window.speechSynthesis.getVoices();
+    const matched =
+      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.toLowerCase())) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2)));
+    if (matched) utterance.voice = matched;
+
     utterance.onstart = () => setIsSpeaking(true);
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
@@ -352,7 +360,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     recognition.onresult = (ev) => {
       const transcript = ev.results[0]?.[0]?.transcript ?? '';
       setIsListening(false);
-      if (transcript.trim()) void sendPrompt(transcript, true);
+      if (transcript.trim()) {
+        setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript.trim()}` : transcript.trim()));
+      }
     };
     recognition.onerror = () => setIsListening(false);
     recognition.onend = () => setIsListening(false);
@@ -432,7 +442,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
           <button
             type="button"
-            onClick={() => setMessages((prev) => prev.slice(0, 1))}
+            onClick={() => setMessages([])}
             title="Clear conversation"
             aria-label="Clear conversation"
             className="p-1 rounded text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -541,6 +551,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
       {/* Scrollable Chat Messages */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+        {messages.length === 0 && (
+          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3.5 space-y-1">
+            <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+              {GREETINGS[aiLanguage] ?? GREETINGS.English}
+            </p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              Ask me to write code, explain a concept, or fix an error.
+            </p>
+          </div>
+        )}
         {messages.map((msg) => (
           <div
             key={msg.id}

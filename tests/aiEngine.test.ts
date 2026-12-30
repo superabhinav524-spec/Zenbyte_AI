@@ -32,7 +32,7 @@ describe('ZENBYTE AI complexity & fallback analyzer', () => {
   it('answers complexity questions using active editor code without hardcoded limits', () => {
     const res = runStaticFallback({
       prompt: 'What is the time complexity of my code?',
-      mode: 'Beginner',
+      mode: 'English',
       voiceLang: 'en-IN',
       activeFile: sampleFile,
       selectedCode: '',

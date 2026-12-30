@@ -4,13 +4,7 @@ export type ExecutionSupport = 'sandbox' | 'remote' | 'preview' | 'validate' | '
 
 export type RightDrawerMode = 'none' | 'visualize' | 'assistant';
 
-export type ExplanationMode =
-  | 'Beginner'
-  | 'Intermediate'
-  | 'Advanced'
-  | 'Simple English'
-  | 'Hindi'
-  | 'Hinglish';
+export type ExplanationMode = 'English' | 'Hindi' | 'Hinglish';
 
 export interface WorkspaceFile {
   id: string;

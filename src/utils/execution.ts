@@ -149,17 +149,19 @@ export const runJavaScriptInWorker = (fileName: string, code: string): Promise<E
   });
 };
 
-interface PistonResult {
+interface SandboxResult {
+  provider?: string;
   compile?: { stdout?: string; stderr?: string; code?: number; output?: string };
   run?: { stdout?: string; stderr?: string; code?: number; output?: string; signal?: string | null };
   error?: string;
 }
 
-const REMOTE_SANDBOX_LANGUAGES: Record<string, { language: string; version: string }> = {
-  java: { language: 'java', version: '15.0.2' },
-  python: { language: 'python', version: '3.10.0' },
-  c: { language: 'c', version: '10.2.0' },
-  cpp: { language: 'c++', version: '10.2.0' },
+const CODAPI_SANDBOX_MAP: Record<string, string> = {
+  java: 'java',
+  python: 'python',
+  c: 'cpp',
+  cpp: 'cpp',
+  sql: 'sqlite',
 };
 
 const gatherProjectFilesForExecution = (
@@ -175,7 +177,6 @@ const gatherProjectFilesForExecution = (
     return f.id === activeFile.id;
   };
 
-  // Entry file MUST be first for Piston multi-file compilation
   const peers = workspaceFiles.filter((f) => f.id !== activeFile.id && extMatch(f));
   return [activeFile, ...peers].map((f) => ({
     name: f.name,
@@ -194,34 +195,88 @@ const executeViaRemoteSandbox = async (
   const start = performance.now();
   const id = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const payloadFiles = gatherProjectFilesForExecution(activeFile, workspaceFiles, langId);
-  const spec = REMOTE_SANDBOX_LANGUAGES[langId];
+  const sandbox = CODAPI_SANDBOX_MAP[langId];
 
   try {
-    let response = await fetch('/.netlify/functions/execute', {
+    let data: SandboxResult | null = null;
+    const response = await fetch('/.netlify/functions/execute', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify({ language: langId, files: payloadFiles, stdin }),
     });
 
-    // If running locally via `vite dev` without `netlify dev`, /.netlify/functions/execute returns 404
-    if (response.status === 404 && spec) {
-      response = await fetch('https://emkc.org/api/v2/piston/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal,
-        body: JSON.stringify({
-          language: spec.language,
-          version: spec.version,
-          files: payloadFiles,
-          stdin,
-          compile_timeout: 10000,
-          run_timeout: 5000,
-        }),
-      });
-    }
+    if (response.ok) {
+      data = (await response.json()) as SandboxResult;
+    } else if (response.status === 404 && sandbox) {
+      // Local Vite dev fallback (no Netlify Functions server running) -> call Codapi / Godbolt directly
+      if ((langId === 'c' || langId === 'cpp') && stdin.trim().length > 0 && payloadFiles.length === 1) {
+        const compilerId = langId === 'c' ? 'cg141' : 'g141';
+        const gRes = await fetch(`https://godbolt.org/api/compiler/${compilerId}/compile`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          signal,
+          body: JSON.stringify({
+            source: payloadFiles[0].content,
+            options: { compilerOptions: { executorRequest: true }, executeParameters: { stdin } },
+          }),
+        });
+        if (gRes.ok) {
+          const g = (await gRes.json()) as {
+            code: number;
+            didExecute?: boolean;
+            stdout?: Array<{ text: string }>;
+            stderr?: Array<{ text: string }>;
+            buildResult?: { code: number; stderr?: Array<{ text: string }> };
+          };
+          data = {
+            provider: 'godbolt',
+            compile: g.didExecute
+              ? { code: 0, stderr: '' }
+              : { code: g.buildResult?.code ?? 1, stderr: (g.buildResult?.stderr ?? []).map((l) => l.text).join('\n') },
+            run: {
+              code: g.code,
+              stdout: (g.stdout ?? []).map((l) => l.text).join('\n'),
+              stderr: (g.stderr ?? []).map((l) => l.text).join('\n'),
+            },
+          };
+        }
+      }
 
-    if (!response.ok) {
+      if (!data) {
+        const codapiFiles: Record<string, string> = {};
+        payloadFiles.forEach((f, idx) => {
+          codapiFiles[idx === 0 ? '' : f.name] = f.content;
+        });
+        const cRes = await fetch('https://api.codapi.org/v1/exec', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({ sandbox, command: 'run', files: codapiFiles }),
+        });
+        if (!cRes.ok) {
+          return {
+            id,
+            fileName: activeFile.name,
+            languageLabel: langLabel,
+            status: 'error',
+            stdout: '',
+            stderr: `Execution service is temporarily unavailable (HTTP ${cRes.status}).`,
+            diagnostics: [],
+            durationMs: Math.round(performance.now() - start),
+            exitCode: 1,
+            timestamp: Date.now(),
+            runtimeSource: 'remote-sandbox',
+            note: 'Please retry in a moment.',
+          };
+        }
+        const c = (await cRes.json()) as { ok: boolean; stdout?: string; stderr?: string };
+        data = {
+          provider: 'codapi',
+          run: { code: c.ok ? 0 : 1, stdout: c.stdout ?? '', stderr: c.stderr ?? '' },
+        };
+      }
+    } else {
       const errText = await response.text();
       return {
         id,
@@ -229,26 +284,25 @@ const executeViaRemoteSandbox = async (
         languageLabel: langLabel,
         status: 'error',
         stdout: '',
-        stderr: `Sandbox execution service unavailable (HTTP ${response.status}). ${errText.slice(0, 220)}`,
+        stderr: `Execution service unavailable (HTTP ${response.status}). ${errText.slice(0, 180)}`,
         diagnostics: [],
         durationMs: Math.round(performance.now() - start),
         exitCode: 1,
         timestamp: Date.now(),
         runtimeSource: 'remote-sandbox',
-        note: 'Remote sandbox error. Check network connection or PISTON_API_URL configuration.',
       };
     }
 
-    const data = (await response.json()) as PistonResult;
-    if (data.error) {
+    if (!data || data.error) {
+      const errMsg = data?.error || 'Execution service returned an empty response.';
       return {
         id,
         fileName: activeFile.name,
         languageLabel: langLabel,
         status: 'error',
         stdout: '',
-        stderr: data.error,
-        diagnostics: parseDiagnostics(data.error, activeFile.name, langId),
+        stderr: errMsg,
+        diagnostics: parseDiagnostics(errMsg, activeFile.name, langId),
         durationMs: Math.round(performance.now() - start),
         exitCode: 1,
         timestamp: Date.now(),
@@ -270,10 +324,14 @@ const executeViaRemoteSandbox = async (
       : [];
 
     const hasError = compileFailed || exitCode !== 0 || Boolean(runErr && !runOut);
+    const stdinNote =
+      stdin.trim() && data.provider === 'codapi' && (langId === 'java' || langId === 'python')
+        ? ' Note: Standard input (stdin) requires a custom PISTON_API_URL runtime on this host.'
+        : '';
     const fileSummary =
       payloadFiles.length > 1
-        ? `Compiled ${payloadFiles.length} ${langLabel} files (${payloadFiles.map((f) => f.name).join(', ')}).`
-        : `Executed in isolated ${langLabel} sandbox.`;
+        ? `Compiled ${payloadFiles.length} ${langLabel} files (${payloadFiles.map((f) => f.name).join(', ')}).${stdinNote}`
+        : `Executed in isolated ${langLabel} sandbox.${stdinNote}`;
 
     return {
       id,
@@ -300,13 +358,12 @@ const executeViaRemoteSandbox = async (
       stdout: '',
       stderr: aborted
         ? 'Execution cancelled by user.'
-        : `Could not reach sandbox runtime (${err instanceof Error ? err.message : String(err)}).`,
+        : `Could not reach execution sandbox (${err instanceof Error ? err.message : String(err)}).`,
       diagnostics: [],
       durationMs: Math.round(performance.now() - start),
       exitCode: 1,
       timestamp: Date.now(),
       runtimeSource: 'remote-sandbox',
-      note: 'Remote sandbox execution requires internet access or a configured PISTON_API_URL.',
     };
   }
 };
@@ -377,8 +434,8 @@ export const executeWorkspaceFile = async (
     return runJavaScriptInWorker(file.name, file.content);
   }
 
-  // 4. Real multi-file sandboxed compilation/execution for Java, Python, C, C++
-  if (lang.id === 'java' || lang.id === 'python' || lang.id === 'c' || lang.id === 'cpp') {
+  // 4. Real multi-file sandboxed compilation/execution for Java, Python, C, C++, SQL (SQLite)
+  if (lang.id === 'java' || lang.id === 'python' || lang.id === 'c' || lang.id === 'cpp' || lang.id === 'sql') {
     return executeViaRemoteSandbox(file, workspaceFiles, stdin, lang.id, lang.label, signal);
   }
 

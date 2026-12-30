@@ -300,13 +300,13 @@ body {
   },
   {
     id: 'sql',
-    label: 'SQL',
+    label: 'SQL (SQLite)',
     extensions: ['.sql'],
     monacoLanguage: 'sql',
-    executionSupport: 'edit-only',
-    executionLabel: 'Editor only (database runtime planned)',
+    executionSupport: 'remote',
+    executionLabel: 'Runs in SQLite sandbox',
     exampleFilename: 'query.sql',
-    description: 'Structured Query Language for relational databases.',
+    description: 'Structured Query Language executed using SQLite.',
     starterTemplate: () => `-- ZENBYTE AI — SQL Template
 CREATE TABLE students (
   id INTEGER PRIMARY KEY,

@@ -77,9 +77,10 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<ThemeMode>(initialSnapshot?.theme ?? 'dark');
   const [fontSize, setFontSize] = useState<number>(initialSnapshot?.fontSize ?? 13);
   const [stdin, setStdin] = useState<string>(initialSnapshot?.stdin ?? '');
-  const [aiLanguage, setAiLanguage] = useState<ExplanationMode>(
-    initialSnapshot?.aiLanguage ?? 'Beginner'
-  );
+  const [aiLanguage, setAiLanguage] = useState<ExplanationMode>(() => {
+    const saved = initialSnapshot?.aiLanguage;
+    return saved === 'Hindi' || saved === 'Hinglish' || saved === 'English' ? saved : 'English';
+  });
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [rightDrawer, setRightDrawer] = useState<RightDrawerMode>('none');

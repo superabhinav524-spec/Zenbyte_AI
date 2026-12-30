@@ -14,6 +14,8 @@ interface AIProxyRequest {
 }
 
 export default async (req: Request): Promise<Response> => {
+  const requestId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
   if (req.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
@@ -26,15 +28,15 @@ export default async (req: Request): Promise<Response> => {
   }
 
   if (req.method !== 'POST') {
-    return Response.json({ error: 'Method not allowed' }, { status: 405 });
+    return Response.json({ error: 'Method not allowed', requestId }, { status: 405 });
   }
 
-  const geminiKey = process.env.GEMINI_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
 
   if (!geminiKey && !openaiKey) {
     return Response.json(
-      { error: 'NO_SERVER_KEY', message: 'No server-side AI API key configured.' },
+      { error: 'AI_UNCONFIGURED', message: 'AI assistant service is not configured on the server.', requestId },
       { status: 503 }
     );
   }
@@ -43,10 +45,10 @@ export default async (req: Request): Promise<Response> => {
     const body = (await req.json()) as AIProxyRequest;
     const prompt = String(body.prompt ?? '').trim();
     if (!prompt) {
-      return Response.json({ error: 'Prompt is required.' }, { status: 400 });
+      return Response.json({ error: 'Prompt is required.', requestId }, { status: 400 });
     }
 
-    const systemPrompt = String(body.systemPrompt ?? '').slice(0, 6000);
+    const systemPrompt = String(body.systemPrompt ?? '').slice(0, 7000);
     const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
 
     const controller = new AbortController();
@@ -61,7 +63,7 @@ export default async (req: Request): Promise<Response> => {
           })),
           {
             role: 'user',
-            parts: [{ text: `${systemPrompt}\n\n${prompt}` }],
+            parts: [{ text: `${systemPrompt}\n\nUser request:\n${prompt}` }],
           },
         ];
 
@@ -73,22 +75,24 @@ export default async (req: Request): Promise<Response> => {
             signal: controller.signal,
             body: JSON.stringify({
               contents,
-              generationConfig: { temperature: 0.35, maxOutputTokens: 1400 },
+              generationConfig: { temperature: 0.35, maxOutputTokens: 1500 },
             }),
           }
         );
 
         if (!res.ok) {
-          return Response.json({ error: `Gemini upstream error: ${res.status}` }, { status: 502 });
+          return Response.json(
+            { error: `AI provider returned HTTP ${res.status}`, requestId },
+            { status: res.status === 429 ? 429 : 502 }
+          );
         }
         const data = (await res.json()) as {
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
         const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
-        return Response.json({ text, provider: 'gemini-server' }, { status: 200 });
+        return Response.json({ text, provider: 'gemini-server', requestId }, { status: 200 });
       }
 
-      // OpenAI-compatible fallback if OPENAI_API_KEY is configured
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -104,24 +108,27 @@ export default async (req: Request): Promise<Response> => {
             { role: 'user', content: prompt },
           ],
           temperature: 0.35,
-          max_tokens: 1400,
+          max_tokens: 1500,
         }),
       });
 
       if (!res.ok) {
-        return Response.json({ error: `OpenAI upstream error: ${res.status}` }, { status: 502 });
+        return Response.json(
+          { error: `AI provider returned HTTP ${res.status}`, requestId },
+          { status: res.status === 429 ? 429 : 502 }
+        );
       }
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
       const text = data.choices?.[0]?.message?.content?.trim() ?? '';
-      return Response.json({ text, provider: 'openai-server' }, { status: 200 });
+      return Response.json({ text, provider: 'openai-server', requestId }, { status: 200 });
     } finally {
       clearTimeout(timer);
     }
   } catch (err) {
     return Response.json(
-      { error: err instanceof Error ? err.message : 'AI proxy failed' },
+      { error: err instanceof Error ? err.message : 'AI request failed', requestId },
       { status: 500 }
     );
   }

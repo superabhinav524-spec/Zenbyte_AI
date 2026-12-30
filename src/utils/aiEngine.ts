@@ -54,9 +54,10 @@ export interface ComplexityReport {
 
 const stripMarkdownForSpeech = (md: string): string => {
   return md
-    .replace(/```[\s\S]*?```/g, ' Code example shown in panel. ')
+    .replace(/```[\s\S]*?```/g, ' Code snippet omitted. ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/[*_#>-]+/g, ' ')
+    .replace(/\bZENBYTE\b/gi, 'Zen Byte')
     .replace(/\s+/g, ' ')
     .trim();
 };
@@ -216,12 +217,10 @@ const extractFirstCodeBlock = (reply: string): string | undefined => {
 const buildSystemPrompt = (ctx: AIRequestContext): string => {
   const langInstruction =
     ctx.mode === 'Hindi' || ctx.voiceLang === 'hi-IN'
-      ? 'Respond in clear Hindi (or natural Hinglish if mixing technical terms) while keeping all programming syntax, keywords, and code blocks in standard English.'
+      ? 'Respond in clear natural Hindi (using Devanagari script where appropriate) while keeping all programming syntax, keywords, and code blocks in standard English.'
       : ctx.mode === 'Hinglish'
-      ? 'Respond in natural Hinglish (Hindi + English technical terms) while keeping all programming code in standard English.'
-      : ctx.mode === 'Simple English'
-      ? 'Respond in very simple, beginner-friendly English with short clear sentences.'
-      : `Explanation depth: ${ctx.mode}.`;
+      ? 'Respond in natural Hinglish (Hindi + English technical terms in Latin script) while keeping all programming code in standard English.'
+      : 'Respond in clear, natural, helpful English. Adapt depth and length to the user request.';
 
   const activeDesc = ctx.activeFile
     ? `Active editor file: ${ctx.activeFile.name} (${ctx.activeFile.languageId})\n\`\`\`${ctx.activeFile.languageId}\n${ctx.activeFile.content.slice(0, 6000)}\n\`\`\``
@@ -297,7 +296,6 @@ export const runStaticFallback = (ctx: AIRequestContext): AIResponse => {
       `**Diagnostic Summary (${ctx.latestResult.fileName}):**`,
       diagList || `\`${ctx.latestResult.stderr.split('\n')[0]}\``,
       traceNote,
-      `\nConnect a server-side \`GEMINI_API_KEY\` (or paste your free Gemini key via the **Key** icon) for full AI-generated fixes and explanations.`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -308,10 +306,12 @@ export const runStaticFallback = (ctx: AIRequestContext): AIResponse => {
     };
   }
 
-  const isHindi = ctx.mode === 'Hindi' || ctx.mode === 'Hinglish' || ctx.voiceLang === 'hi-IN';
-  const text = isHindi
-    ? `General-purpose AI answers (jaise kisi bhi custom program ko likhna, multi-file OOP, ya error fix generate karna) ke liye **Gemini / OpenAI provider** configure hona zaroori hai.\n\n- **Option 1:** Netlify par \`GEMINI_API_KEY\` environment variable set karein.\n- **Option 2:** Upar **Key** icon par apni free Google AI Studio key paste karein.\n\n*(Static **Complexity Analysis** aur **Compiler Diagnostics** bina API key ke bhi kaam karte hain.)*`
-    : `General-purpose AI generation requires a configured LLM provider.\n\n- **Netlify / Server:** Set \`GEMINI_API_KEY\` (or \`OPENAI_API_KEY\`) in environment variables.\n- **Browser (BYOK):** Click the **Key** icon above to use your own free Google AI Studio Gemini key.\n\n*(Static **Complexity Analysis** and **Compiler Diagnostics** continue working offline without an API key.)*`;
+  const text =
+    ctx.mode === 'Hindi' || ctx.voiceLang === 'hi-IN'
+      ? 'क्षमा करें, AI सेवा अभी उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।'
+      : ctx.mode === 'Hinglish'
+      ? 'Sorry, AI service abhi available nahi hai. Thodi der baad Retry karein.'
+      : 'The AI assistant service is currently unavailable. Please try again in a moment.';
 
   return {
     text,

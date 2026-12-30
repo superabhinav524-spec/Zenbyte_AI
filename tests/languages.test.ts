@@ -26,7 +26,7 @@ describe('language detection and filename validation', () => {
     assert.equal(detectLanguageByFilename('data.json').executionSupport, 'validate');
     assert.equal(detectLanguageByFilename('main.py').executionSupport, 'remote');
     assert.equal(detectLanguageByFilename('Main.java').executionSupport, 'remote');
-    assert.equal(detectLanguageByFilename('query.sql').executionSupport, 'edit-only');
+    assert.equal(detectLanguageByFilename('query.sql').executionSupport, 'remote');
   });
 
   it('validates Java filenames without blocking custom names like abhi.java or hu.java', () => {
